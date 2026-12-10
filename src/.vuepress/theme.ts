@@ -12,7 +12,7 @@ export default hopeTheme({
 
   iconAssets: 'fontawesome-with-brands',
 
-  // logo: '/assets/images/avatar.png',
+  logo: '/logo.png',
 
   repo: 'typeofNaN',
 
@@ -32,7 +32,7 @@ export default hopeTheme({
 
   blog: {
     name: 'typeofNaN',
-    avatar: '/avatar.jpeg',
+    avatar: '/logo.png',
     roundAvatar: true,
     description: 'Not a Number',
     //   intro: '/intro.html',
