@@ -3,42 +3,70 @@ name: 部署文档
 on:
   push:
     branches:
-      # 确保这是你正在使用的分支名称
       - main
+  # 允许在 Actions 页面手动触发
+  workflow_dispatch:
 
+# deploy-pages 需要 pages:write 与 id-token:write（OIDC），默认 token 不含这两项
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+# 只允许一个 Pages 部署并发；不取消正在进行的生产部署
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  deploy-gh-pages:
+  # 构建任务：产出静态文件并上传为 Pages artifact
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          # 如果你文档需要 Git 子模块，取消注释下一行
-          # submodules: true
+
+      # 关键：setup-node 的 cache: pnpm 依赖 pnpm 已存在，必须放在 setup-node 之前
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
 
       - name: 设置 Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: yarn
+          cache: pnpm
 
       - name: 安装依赖
-        run: yarn install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: 构建文档
         env:
           NODE_OPTIONS: --max_old_space_size=8192
         run: |-
-          yarn run docs:build
+          pnpm run docs:build
+          # GitHub Actions 发布模式不走 Jekyll，.nojekyll 保留以兼容历史行为
           > src/.vuepress/dist/.nojekyll
+          # 自定义域名需在产物中声明，避免切换发布源后域名失效
+          echo "blog.typeofnan.cn" > src/.vuepress/dist/CNAME
 
-      - name: 部署文档
-        uses: JamesIves/github-pages-deploy-action@v4
+      - name: 配置 GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: 上传 Pages 构建产物
+        uses: actions/upload-pages-artifact@v3
         with:
-          # 这是文档部署到的分支名称
-          branch: gh-pages
-          folder: src/.vuepress/dist
+          path: src/.vuepress/dist
+
+  # 部署任务：只负责把 artifact 发布到 GitHub Pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
